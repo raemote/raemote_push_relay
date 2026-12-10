@@ -1,0 +1,30 @@
+[Unit]
+Description=Raemote push relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=raemote
+Group=raemote
+EnvironmentFile=-/etc/raemote-push-relay.env
+ExecStart=/usr/local/bin/raemote-push-relay \
+  --listen 127.0.0.1:8787 \
+  --database /var/lib/raemote-push-relay/relay.sqlite \
+  --master-key-file /var/lib/raemote-push-relay/master-key \
+  --apns-env production \
+  --apns-key /etc/raemote-push-relay/AuthKey.p8 \
+  --apns-key-id ${RAEMOTE_APNS_KEY_ID} \
+  --apns-team-id ${RAEMOTE_APNS_TEAM_ID} \
+  --apns-topic top.raemote.connector
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/raemote-push-relay
+StateDirectory=raemote-push-relay
+
+[Install]
+WantedBy=multi-user.target
