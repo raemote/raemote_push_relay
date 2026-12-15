@@ -1,17 +1,12 @@
 # Raemote Push Relay
 
-This crate is the public, self-hostable APNs data plane for Raemote. It is a
-clean-room Rust implementation; no Bark code is copied.
+The self-hostable APNs relay for Raemote notifications.
 
-It deliberately never sees notification plaintext. A paired server encrypts
-the title, content, and tap target with a per-device AES-256-GCM key before
-signing the request. The relay only receives ciphertext metadata, stores APNs
-tokens encrypted at rest, and forwards an APNs payload that the iOS
-Notification Service Extension can decrypt.
-
-The relay does **not** verify App Store purchases or App Store Server
-Notifications. Raemote's private entitlement service owns those decisions and
-synchronizes only a plan snapshot through the operator admin API.
+`raemoted` encrypts notification content with the phone's per-device
+AES-256-GCM key and signs each request. The relay stores APNs tokens encrypted
+at rest and forwards ciphertext to APNs. Notification plaintext never reaches
+the relay. Plans are operator-managed snapshots; the relay enforces the snapshot
+it holds.
 
 ## Run locally without an Apple account
 
@@ -27,10 +22,10 @@ cargo run -p raemote-push-relay -- \
 ```
 
 The relay generates `dev.sqlite.master-key` next to the database if no
-`--master-key`/`RAEMOTE_RELAY_MASTER_KEY` is supplied. Back it up; losing it
-makes every stored APNs token unreadable and forces devices to re-register.
+`--master-key` / `RAEMOTE_RELAY_MASTER_KEY` is supplied. Back it up: losing it
+makes stored APNs tokens unreadable, and devices must register again.
 
-Point `raemoted` at the same machine:
+Point `raemoted` at the relay:
 
 ```bash
 raemote config set push.relay_url http://127.0.0.1:8787
@@ -41,16 +36,14 @@ raemote config set push.enabled true
 raemote reload
 ```
 
-`--mock-apns` writes each outgoing request to the JSONL file. It can emulate
-`200`, `410`, `413`, `429`, and `5xx` responses with `--mock-apns-status` and
-`--mock-apns-reason`, so error cleanup and quota paths are testable without
-Apple.
+`--mock-apns` appends each outgoing request to a JSONL file. Use
+`--mock-apns-status` and `--mock-apns-reason` to emulate `200`, `410`, `413`,
+`429`, or `5xx` responses for error and quota testing.
 
 ## Admin bootstrap
 
-Admin commands operate directly on the SQLite database and are never exposed
-on the public listener. They are useful for a self-hosted relay and for local
-development.
+Admin commands operate directly on SQLite and are never exposed on the public
+listener.
 
 ```bash
 cargo run -p raemote-push-relay -- admin create-account
@@ -58,10 +51,9 @@ cargo run -p raemote-push-relay -- admin enroll-server \
   --account-id <account-uuid> --node <server-node-id>
 ```
 
-`create-account` creates an empty free account. `enroll-server` prints the
-server token once. Store it in `raemoted`. `enroll-server` rotates the token
-when the node is already enrolled under the same account, and refuses to move
-a node between accounts.
+`create-account` creates a free account. `enroll-server` prints the server token
+once and stores only its SHA-256. It rotates the token when the node is already
+enrolled under the same account and refuses to move a node between accounts.
 
 Other admin commands:
 
@@ -75,13 +67,11 @@ admin delete-account --account-id <uuid>
 
 ## Operator HTTP API
 
-The hosted control plane uses the same operations over HTTP. They are disabled
-unless `--admin-token` (or `RAEMOTE_RELAY_ADMIN_TOKEN`) is configured. Use a
-long random value and keep it on the private control-plane network.
+Enabled when `--admin-token` (or `RAEMOTE_RELAY_ADMIN_TOKEN`) is set. Send the
+token in `Authorization: Bearer <admin-token>`.
 
 ```http
 PUT /v1/admin/accounts/{account_id}
-Authorization: Bearer <admin-token>
 Content-Type: application/json
 
 {"plan":"pro","status":"active","valid_until":1796860800}
@@ -89,41 +79,33 @@ Content-Type: application/json
 
 ```http
 POST /v1/admin/accounts/{account_id}/servers/{node}/credential
-Authorization: Bearer <admin-token>
 Content-Type: application/json
 
 {"server_id":"<stable-uuid>","rotate":true}
 ```
 
-The response contains the one-time `server_token`. The relay stores only its
+The response contains the one-time `server_token`; the relay stores only its
 SHA-256.
 
 ```http
 DELETE /v1/admin/accounts/{account_id}/servers/{node}
-Authorization: Bearer <admin-token>
-```
-
-```http
 DELETE /v1/admin/accounts/{account_id}
-Authorization: Bearer <admin-token>
 ```
 
-Account deletion and credential revocation are idempotent. A missing account
-or already-revoked credential does not turn a control-plane retry into an
-error.
+Account deletion and credential revocation are idempotent.
 
 ## Data-plane routes
 
-- `POST /v1/devices` registers an APNs token for the authenticated server.
-- `DELETE /v1/devices/{device_id}` removes a binding.
-- `POST /v1/push` accepts a signed, encrypted notification.
-- `GET /v1/usage` returns the current plan/quota snapshot.
-- `POST /v1/servers/{server_id}/entitlement` refreshes the server's cached
+- `POST /v1/devices` — register an APNs token for the authenticated server.
+- `DELETE /v1/devices/{device_id}` — remove a binding.
+- `POST /v1/push` — send a signed, encrypted notification.
+- `GET /v1/usage` — return the current plan/quota snapshot.
+- `POST /v1/servers/{server_id}/entitlement` — refresh the server's cached
   plan snapshot.
-- `GET /healthz` checks the database.
+- `GET /healthz` — check the database.
 
-Server requests are authenticated with a server-scoped bearer token and an
-Ed25519 signature over the method, path, timestamp, nonce, and exact body.
+Server requests authenticate with a server-scoped bearer token and an Ed25519
+signature over the method, path, timestamp, nonce, and exact body.
 
 ## Real APNs
 
@@ -139,21 +121,15 @@ cargo run -p raemote-push-relay -- \
   --admin-token <long-random-admin-token>
 ```
 
-The `.p8` is an APNs Auth Key from the Apple Developer portal. Do not commit
-it. Development builds use the sandbox host; TestFlight/App Store builds use
-`--apns-env production`.
+Use the Apple Developer portal's APNs Auth Key. Development builds use the
+sandbox APNs host; TestFlight and App Store builds use `--apns-env production`.
 
 ## Production notes
 
-- Put TLS in front of the relay. Plain HTTP is accepted only for exact
-  loopback hosts by `raemoted`.
-- Keep the database, relay master key, APNs `.p8`, and admin token out of the
-  git tree.
-- The per-device rate limiter is in memory and assumes one relay instance.
-  Move it to a shared store before running multiple instances.
-- A self-hoster can use the admin CLI or the admin HTTP API to provision
-  accounts and server credentials. No Apple IAP or entitlement service is
-  needed.
-- The relay enforces the plan snapshot it has. A stale snapshot must never be
-  used by the control plane to grant a new purchase; the entitlement service
-  is the source of truth.
+- Terminate TLS in front of the relay. `raemoted` accepts plain HTTP only for
+  exact loopback hosts.
+- Keep the database, relay master key, APNs `.p8`, and admin token out of git.
+- The per-device rate limiter is in memory and assumes one relay instance; use
+  a shared store before running multiple instances.
+- Operators can provision accounts and server credentials through the admin CLI
+  or HTTP API.

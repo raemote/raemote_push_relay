@@ -1,52 +1,27 @@
 # Raemote Push Relay
 
-The public, self-hostable APNs data plane for Raemote notifications.
+The self-hostable APNs relay for Raemote notifications.
 
-Raemote is an open-source product. This repository contains the relay that a
-service operator can run; it is deliberately separate from
-[`raemote_cli`](https://github.com/raemote/raemote_cli) and from Raemote's
-private entitlement service. The relay is public so that self-hosters can run
-the same delivery path, audit it, and leave the hosted service without losing
-the product.
+`raemoted` encrypts each notification end to end with the phone's per-device
+key and signs the request. This relay stores APNs device tokens encrypted at
+rest, enforces account quotas and device bindings, and forwards ciphertext to
+APNs. It never sees the notification title, body, app name, tap target, or SSH
+username.
 
-## What the relay does
+The repository ships two implementations of the same protocol and storage
+model:
 
-- accepts signed push requests from `raemoted`;
-- stores APNs device tokens encrypted at rest;
-- enforces the account plan snapshot, daily quota, per-device rate limit, and
-  server/device binding;
-- forwards only ciphertext to APNs;
-- exposes an operator-only admin API for plan synchronization and server
-  credential issuance.
+- a Rust server (`crates/raemote-push-relay`) for self-hosting;
+- a Cloudflare Worker with D1 (`worker/`) for shared-edge deployment.
 
-## What it deliberately does not do
+## Features
 
-- It never sees the notification title, content, app name, tap target, or SSH
-  username. `raemoted` encrypts them end-to-end with a per-device AES-256-GCM
-  key; the relay forwards the ciphertext and the iOS Notification Service
-  Extension decrypts it.
-- It does not verify App Store purchases or App Store Server Notifications.
-  That is the job of Raemote's private entitlement service.
-- It does not hold Apple IAP credentials, account master keys, or user login
-  credentials.
-
-## Components
-
-| Component | Role | In this repository? | Self-hostable? |
-| --- | --- | --- | --- |
-| `raemote-push-relay` | APNs delivery, device bindings, signed-push verification, quota | yes | yes |
-| entitlement service | App Store verification, anonymous account, plan decisions, server-credential issuance | no, private | not required |
-| Pro iroh relay | future paid iroh relay | no, planned | yes, with its own auth |
-
-## Hosted vs self-hosted
-
-- **Hosted free:** N0 public iroh relay + free-tier Raemote push relay.
-- **Hosted Pro:** the private entitlement service verifies the purchase and
-  calls this relay's admin API to synchronize the Pro plan. The relay
-  enforces the result.
-- **Self-hosted:** the operator runs this relay with its own APNs credentials
-  and issues server tokens through the local admin CLI or the admin HTTP API.
-  No entitlement service is required.
+- signed push requests (server bearer token + Ed25519)
+- encrypted device-token storage
+- plan snapshots, daily quotas, per-device rate limits
+- account / server / device bindings
+- operator CLI and token-authenticated admin HTTP API
+- local mock-APNs mode for development without an Apple account
 
 ## Build and test
 
@@ -56,48 +31,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --workspace --bins
 ```
-
-## Cloudflare Workers deployment
-
-The hosted relay can run as a Cloudflare Worker with D1. The Worker is the
-same protocol and storage model as the self-hosted Rust server; the Worker D1
-migration and `worker/src/plan-policy.json` are the canonical shared contracts.
-
-```sh
-cd worker
-pnpm install
-pnpm run typecheck
-pnpm test
-pnpm exec wrangler d1 migrations apply raemote-push-relay --remote
-
-# Generate these once and keep them out of git. RELAY_ADMIN_TOKEN must be the
-# same value configured in the private entitlement Worker.
-openssl rand -hex 32   # RELAY_MASTER_KEY
-openssl rand -hex 32   # RELAY_ADMIN_TOKEN
-
-cat ../secrets/AuthKey_<KEY_ID>.p8 | pnpm exec wrangler secret put APNS_KEY_P8
-pnpm exec wrangler secret put APNS_KEY_ID
-pnpm exec wrangler secret put APNS_TEAM_ID
-pnpm exec wrangler secret put RELAY_MASTER_KEY
-pnpm exec wrangler secret put RELAY_ADMIN_TOKEN
-
-pnpm exec wrangler deploy
-```
-
-The Worker publishes only `https://raemote-push.pulsealkaid.com`. It has no
-`workers.dev` or preview URL. `/v1/admin/*` remains token-authenticated and is
-intended for the private entitlement service or a self-hoster's operator;
-there is no separate public admin hostname.
-
-`APNS_ENVIRONMENT` in `worker/wrangler.jsonc` starts as `development` for a
-sandbox key. Change it to `production` together with the production APNs key
-before shipping a Release build. `worker/src/plan-policy.json` is the single
-source for plan limits; the entitlement service reads it through
-`GET /v1/admin/plans`.
-
-The daily Worker cron removes expired nonces, stale idempotency records,
-expired rate-limit buckets, and quota history older than 35 days, so D1 growth
-is bounded by active accounts rather than account age.
 
 ## Run locally without an Apple account
 
@@ -123,22 +56,51 @@ raemote config set push.enabled true
 raemote reload
 ```
 
-The full walkthrough, admin commands, admin HTTP API, APNs setup, and quota
-details are in
+Admin commands, the HTTP API, real APNs configuration, and plan details are in
 [`crates/raemote-push-relay/README.md`](crates/raemote-push-relay/README.md).
 
-## Security notes
+## Cloudflare Workers deployment
 
-- Put TLS in front of the relay in production. Plain HTTP is accepted only for
-  exact loopback hosts by `raemoted`.
-- Keep the database, relay master key, APNs `.p8`, and admin token out of the
-  git tree.
-- The admin token is a high-value bearer credential. Rotate it, keep it on the
-  private control-plane network, and never expose `/v1/admin` to the public
-  listener.
-- The Rust relay's per-device rate limiter is in memory and assumes one relay
-  instance. The Worker uses D1 for the same limiter so it can run on
-  Cloudflare's shared edge.
+The Worker uses D1 and shares the D1 schema and `worker/src/plan-policy.json`
+with the Rust implementation. Plan limits live in `plan-policy.json` and are
+also served at `GET /v1/admin/plans`.
+
+```sh
+cd worker
+pnpm install
+pnpm run typecheck
+pnpm test
+pnpm exec wrangler d1 migrations apply raemote-push-relay --remote
+
+# Keep these out of git.
+openssl rand -hex 32   # RELAY_MASTER_KEY
+openssl rand -hex 32   # RELAY_ADMIN_TOKEN
+
+cat ../secrets/AuthKey_<KEY_ID>.p8 | pnpm exec wrangler secret put APNS_KEY_P8
+pnpm exec wrangler secret put APNS_KEY_ID
+pnpm exec wrangler secret put APNS_TEAM_ID
+pnpm exec wrangler secret put RELAY_MASTER_KEY
+pnpm exec wrangler secret put RELAY_ADMIN_TOKEN
+
+pnpm exec wrangler deploy
+```
+
+Set `APNS_ENVIRONMENT` in `worker/wrangler.jsonc` to `development` for a
+sandbox APNs key or `production` for a Release build. The Worker needs no
+`workers.dev` or preview hostname; `/v1/admin/*` is protected by
+`RELAY_ADMIN_TOKEN`.
+
+A daily cron removes expired nonces, stale idempotency records, expired
+rate-limit buckets, and quota history older than 35 days.
+
+## Deployment notes
+
+- Terminate TLS in front of the relay. `raemoted` accepts plain HTTP only for
+  exact loopback hosts.
+- Keep the database, relay master key, APNs `.p8`, and admin token out of git.
+- `/v1/admin/*` is disabled unless an admin token is configured.
+- The Rust relay keeps its per-device rate limiter in memory and assumes one
+  instance; the Worker stores rate limits in D1.
 
 ## License
 
