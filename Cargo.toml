@@ -1,4 +1,0 @@
-[workspace]
-members = ["crates/raemote-push-relay"]
-resolver = "2"
-

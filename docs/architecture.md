@@ -3,9 +3,10 @@
 ## Scope
 
 This repository is the push data plane: signed push intake, device bindings,
-quota enforcement, and APNs delivery. It can run self-hosted or on Cloudflare
-Workers with D1. Account and plan decisions come from the operator through the
-admin CLI or HTTP API; notification plaintext never returns to the relay.
+quota enforcement, and APNs delivery. It runs as a Cloudflare Worker with D1;
+self-hosting means deploying the same Worker to your own Cloudflare account.
+Account and plan decisions come from the operator through the admin HTTP API;
+notification plaintext never returns to the relay.
 
 ```
 iOS / raemoted ──signed encrypted request──▶ push relay ──ciphertext──▶ APNs
@@ -38,12 +39,13 @@ Service Extension decrypts the payload on the phone.
 
 ## Storage
 
-The relay stores snapshots and routing state:
+D1 migrations under `worker/migrations/` are the single schema source. The
+relay stores plan snapshots and routing state:
 
 - `accounts(id, plan, status, valid_until, suspended)`
 - `servers(server_id, account_id, node, token_hash, revoked)`
 - `devices(device_id, account_id, encrypted APNs token, topic, environment)`
-- bindings, usage, nonces, and idempotency records
+- bindings, usage, nonces, idempotency, and rate-limit state
 
 Plan limits live in `worker/src/plan-policy.json` and are exposed through
 `GET /v1/admin/plans`.
@@ -52,25 +54,29 @@ Plan limits live in `worker/src/plan-policy.json` and are exposed through
 
 Disabled unless an admin token is configured. Operators use it to:
 
+- `GET /v1/admin/plans` — read the canonical plan policy;
 - `PUT /v1/admin/accounts/{id}` — create or replace a plan snapshot;
 - `POST /v1/admin/accounts/{id}/servers/{node}/credential` — mint or rotate a
   server credential;
 - `DELETE /v1/admin/accounts/{id}/servers/{node}` — revoke one credential;
 - `DELETE /v1/admin/accounts/{id}` — delete relay state.
 
+All admin routes require `Authorization: Bearer $RELAY_ADMIN_TOKEN`.
+
 ## Deployment
 
-| Deployment | Storage | Rate limits | Notes |
-| --- | --- | --- | --- |
-| Self-hosted Rust | SQLite | in memory | single relay instance |
-| Cloudflare Worker | D1 | D1-backed | shared edge; daily cleanup cron |
+Deploy the Worker with D1:
 
-Self-hosted setup:
+1. Create the D1 database and apply `worker/migrations/`.
+2. Configure `APNS_TOPIC` and `APNS_ENVIRONMENT`, then set the APNs key,
+   relay master key, and admin token as Worker secrets.
+3. Deploy with `wrangler deploy`.
+4. Create an account with `PUT /v1/admin/accounts/{id}`.
+5. Enroll each server node with the credential endpoint.
+6. Put the one-time server token into `raemoted`.
 
-1. Run the relay with an APNs key and database.
-2. Create an account with `admin create-account`.
-3. Enroll each server node with `admin enroll-server`.
-4. Put the one-time server token into `raemoted`.
+Quotas and per-device rate limits are stored in D1, so multiple Worker
+isolates share the same state.
 
 ## Failure behavior
 

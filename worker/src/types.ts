@@ -5,6 +5,10 @@ export interface Env {
   APNS_KEY_P8?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
+  /** "mock" makes local development accept pushes without calling Apple. */
+  APNS_MODE?: "live" | "mock";
+  APNS_MOCK_STATUS?: string;
+  APNS_MOCK_REASON?: string;
   RELAY_MASTER_KEY: string;
   RELAY_ADMIN_TOKEN?: string;
 }

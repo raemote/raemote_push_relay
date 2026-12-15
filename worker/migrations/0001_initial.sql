@@ -1,5 +1,5 @@
--- Canonical relay storage schema. Keep this file as the single schema source
--- for both the Cloudflare Worker and the Rust self-hosted server.
+-- Canonical relay storage schema. The D1 migrations are the single schema
+-- source for the relay.
 CREATE TABLE IF NOT EXISTS accounts (
   id TEXT PRIMARY KEY,
   plan TEXT NOT NULL DEFAULT 'free',
