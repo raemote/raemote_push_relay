@@ -36,13 +36,13 @@ the product.
 | --- | --- | --- | --- |
 | `raemote-push-relay` | APNs delivery, device bindings, signed-push verification, quota | yes | yes |
 | entitlement service | App Store verification, anonymous account, plan decisions, server-credential issuance | no, private | not required |
-| premium iroh relay | future premium iroh relay | no, planned | yes, with its own auth |
+| Pro iroh relay | future paid iroh relay | no, planned | yes, with its own auth |
 
 ## Hosted vs self-hosted
 
 - **Hosted free:** N0 public iroh relay + free-tier Raemote push relay.
-- **Hosted premium:** the private entitlement service verifies the purchase and
-  calls this relay's admin API to synchronize the premium plan. The relay
+- **Hosted Pro:** the private entitlement service verifies the purchase and
+  calls this relay's admin API to synchronize the Pro plan. The relay
   enforces the result.
 - **Self-hosted:** the operator runs this relay with its own APNs credentials
   and issues server tokens through the local admin CLI or the admin HTTP API.
@@ -56,6 +56,48 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo build --workspace --bins
 ```
+
+## Cloudflare Workers deployment
+
+The hosted relay can run as a Cloudflare Worker with D1. The Worker is the
+same protocol and storage model as the self-hosted Rust server; the Worker D1
+migration and `worker/src/plan-policy.json` are the canonical shared contracts.
+
+```sh
+cd worker
+pnpm install
+pnpm run typecheck
+pnpm test
+pnpm exec wrangler d1 migrations apply raemote-push-relay --remote
+
+# Generate these once and keep them out of git. RELAY_ADMIN_TOKEN must be the
+# same value configured in the private entitlement Worker.
+openssl rand -hex 32   # RELAY_MASTER_KEY
+openssl rand -hex 32   # RELAY_ADMIN_TOKEN
+
+cat ../secrets/AuthKey_<KEY_ID>.p8 | pnpm exec wrangler secret put APNS_KEY_P8
+pnpm exec wrangler secret put APNS_KEY_ID
+pnpm exec wrangler secret put APNS_TEAM_ID
+pnpm exec wrangler secret put RELAY_MASTER_KEY
+pnpm exec wrangler secret put RELAY_ADMIN_TOKEN
+
+pnpm exec wrangler deploy
+```
+
+The Worker publishes only `https://raemote-push.pulsealkaid.com`. It has no
+`workers.dev` or preview URL. `/v1/admin/*` remains token-authenticated and is
+intended for the private entitlement service or a self-hoster's operator;
+there is no separate public admin hostname.
+
+`APNS_ENVIRONMENT` in `worker/wrangler.jsonc` starts as `development` for a
+sandbox key. Change it to `production` together with the production APNs key
+before shipping a Release build. `worker/src/plan-policy.json` is the single
+source for plan limits; the entitlement service reads it through
+`GET /v1/admin/plans`.
+
+The daily Worker cron removes expired nonces, stale idempotency records,
+expired rate-limit buckets, and quota history older than 35 days, so D1 growth
+is bounded by active accounts rather than account age.
 
 ## Run locally without an Apple account
 
@@ -94,8 +136,9 @@ details are in
 - The admin token is a high-value bearer credential. Rotate it, keep it on the
   private control-plane network, and never expose `/v1/admin` to the public
   listener.
-- The per-device rate limiter is in memory and assumes one relay instance.
-  Move it to a shared store before running multiple instances.
+- The Rust relay's per-device rate limiter is in memory and assumes one relay
+  instance. The Worker uses D1 for the same limiter so it can run on
+  Cloudflare's shared edge.
 
 ## License
 

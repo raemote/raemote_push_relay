@@ -1060,7 +1060,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let registered = json_body(response).await;
         let device_id = registered["device_id"].as_str().unwrap().to_string();
-        assert_eq!(registered["remaining"], 20);
+        assert_eq!(registered["remaining"], 50);
 
         let body = push_body(&device_id);
         let response = app
@@ -1071,7 +1071,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let pushed = json_body(response).await;
         assert_eq!(pushed["ok"], true);
-        assert_eq!(pushed["remaining"], 19);
+        assert_eq!(pushed["remaining"], 49);
         let sink_text = std::fs::read_to_string(&sink).unwrap();
         assert!(sink_text.contains("\"status\":200"));
         assert!(sink_text.contains(&format!("\"collapse\":\"{}-build\"", &edge_node()[..8])));
@@ -1083,7 +1083,7 @@ mod tests {
             .unwrap();
         let usage = json_body(response).await;
         assert_eq!(usage["used"], 1);
-        assert_eq!(usage["remaining"], 19);
+        assert_eq!(usage["remaining"], 49);
 
         let delete_path = format!("/v1/devices/{device_id}");
         let response = app
@@ -1154,7 +1154,7 @@ mod tests {
         let app = router(state);
         let account = "44444444-4444-4444-8444-444444444444";
         let body = serde_json::to_vec(&json!({
-            "plan": "premium",
+            "plan": "pro",
             "status": "active",
             "valid_until": now_unix() + 3600,
         }))
@@ -1257,11 +1257,11 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let snapshot = json_body(response).await;
         assert_eq!(snapshot["plan"], "free");
-        assert_eq!(snapshot["limits"]["push_per_day"], 20);
+        assert_eq!(snapshot["limits"]["push_per_day"], 50);
 
         let valid_until = now_unix() + 3600;
         sqlx::query(
-            "UPDATE accounts SET plan = 'premium', status = 'active', valid_until = ? WHERE id = ?",
+            "UPDATE accounts SET plan = 'pro', status = 'active', valid_until = ? WHERE id = ?",
         )
         .bind(valid_until as i64)
         .bind(ACCOUNT_ID)
@@ -1274,8 +1274,8 @@ mod tests {
             .await
             .unwrap();
         let snapshot = json_body(response).await;
-        assert_eq!(snapshot["plan"], "premium");
-        assert_eq!(snapshot["limits"]["push_per_day"], 1000);
+        assert_eq!(snapshot["plan"], "pro");
+        assert_eq!(snapshot["limits"]["push_per_day"], 5000);
         assert_eq!(snapshot["valid_until"], valid_until);
 
         sqlx::query("UPDATE accounts SET suspended = 1 WHERE id = ?")
@@ -1320,7 +1320,7 @@ mod tests {
             .as_str()
             .unwrap()
             .to_string();
-        sqlx::query("INSERT INTO usage (account_id, day, count) VALUES (?, ?, 20)")
+        sqlx::query("INSERT INTO usage (account_id, day, count) VALUES (?, ?, 50)")
             .bind(ACCOUNT_ID)
             .bind(utc_day(now_unix()))
             .execute(db.pool())

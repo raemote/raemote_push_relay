@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "plans": {
+    "free": {
+      "push_per_day": 50,
+      "devices": 2,
+      "servers": 1
+    },
+    "pro": {
+      "push_per_day": 5000,
+      "devices": 10,
+      "servers": 10
+    }
+  }
+}

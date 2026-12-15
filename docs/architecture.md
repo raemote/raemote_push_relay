@@ -44,8 +44,8 @@ credential.
 | Apple | Payment, renewal, refund, revocation | Raemote account identity | Apple signing keys |
 | Entitlement service (private) | Account, plan, limits, server-credential issuance | Notification content, APNs delivery | Account database, Apple IAP credentials, relay admin token |
 | Push relay (this repo) | APNs delivery, quota enforcement, signed-push verification | Verifying Apple receipts or self-claimed plans | APNs `.p8`, relay master key |
-| `raemoted` | Composing and signing content | Declaring itself premium | Server token, notification keys |
-| iOS app | Starting a purchase, showing entitlement UI | Granting itself premium | Account master key, endpoint key |
+| `raemoted` | Composing and signing content | Declaring itself Pro | Server token, notification keys |
+| iOS app | Starting a purchase, showing entitlement UI | Granting itself Pro | Account master key, endpoint key |
 
 The relay accepts a plan snapshot only from its operator. In the hosted
 service that operator is the private entitlement service, authenticated with a
@@ -109,7 +109,7 @@ never accepts self-claimed plans from a client.
 | User | iroh relay | push relay | entitlement |
 | --- | --- | --- | --- |
 | hosted free | N0 public relay | free tier | yes, free limits |
-| hosted premium | premium Raemote relay (future) | premium tier | yes, paid limits |
+| hosted pro | Raemote Pro (future relay) | pro tier | yes, paid limits |
 | self-hosted | user's relay | user's relay | no |
 
 In self-hosted mode the operator:
@@ -131,5 +131,6 @@ relay.
   to authorize a push.
 - Account deletion and credential revocation are idempotent, so the control
   plane can retry safely.
-- The relay's per-device rate limiter is in memory and assumes one instance.
-  Multi-instance deployments need a shared limiter.
+- The self-hosted Rust relay's per-device rate limiter is in memory and assumes
+  one instance. The Cloudflare Worker uses D1 for rate limits, nonces,
+  idempotency, and quota, so it can run on Cloudflare's shared edge.

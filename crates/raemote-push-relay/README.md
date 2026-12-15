@@ -66,7 +66,7 @@ a node between accounts.
 Other admin commands:
 
 ```text
-admin set-plan --account-id <uuid> --plan premium --status active --valid-until <unix>
+admin set-plan --account-id <uuid> --plan pro --status active --valid-until <unix>
 admin set-suspended --account-id <uuid> --suspended true
 admin revoke-server --server-id <uuid>
 admin show-account --account-id <uuid>
@@ -84,7 +84,7 @@ PUT /v1/admin/accounts/{account_id}
 Authorization: Bearer <admin-token>
 Content-Type: application/json
 
-{"plan":"premium","status":"active","valid_until":1796860800}
+{"plan":"pro","status":"active","valid_until":1796860800}
 ```
 
 ```http

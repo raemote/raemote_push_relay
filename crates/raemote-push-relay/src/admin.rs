@@ -439,8 +439,8 @@ pub fn normalize_node(node: &str) -> Result<String> {
 }
 
 fn validate_account_state(plan: &str, status: &str, valid_until: Option<u64>) -> Result<()> {
-    if !matches!(plan, "free" | "premium") {
-        bail!("plan must be free or premium");
+    if !matches!(plan, "free" | "pro") {
+        bail!("plan must be free or pro");
     }
     if !matches!(
         status,
@@ -448,8 +448,8 @@ fn validate_account_state(plan: &str, status: &str, valid_until: Option<u64>) ->
     ) {
         bail!("status must be active, grace, expired, refunded, or suspended");
     }
-    if plan == "premium" && matches!(status, "active" | "grace") && valid_until.is_none() {
-        bail!("premium active/grace requires valid_until");
+    if plan == "pro" && matches!(status, "active" | "grace") && valid_until.is_none() {
+        bail!("pro active/grace requires valid_until");
     }
     Ok(())
 }
@@ -519,7 +519,7 @@ mod tests {
         upsert_account(&db, account, "free", "active", None)
             .await
             .unwrap();
-        upsert_account(&db, account, "premium", "active", Some(now_unix() + 3600))
+        upsert_account(&db, account, "pro", "active", Some(now_unix() + 3600))
             .await
             .unwrap();
         let row: (String, String) =
@@ -528,6 +528,6 @@ mod tests {
                 .fetch_one(db.pool())
                 .await
                 .unwrap();
-        assert_eq!(row, ("premium".into(), "active".into()));
+        assert_eq!(row, ("pro".into(), "active".into()));
     }
 }

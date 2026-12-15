@@ -141,13 +141,13 @@ enum AdminCommand {
     SetPlan {
         #[arg(long)]
         account_id: String,
-        /// free or premium.
+        /// free or pro.
         #[arg(long)]
         plan: String,
         /// active, grace, expired, refunded, or suspended.
         #[arg(long, default_value = "active")]
         status: String,
-        /// Unix expiry. Required for a premium plan.
+        /// Unix expiry. Required for a pro plan.
         #[arg(long)]
         valid_until: Option<u64>,
     },

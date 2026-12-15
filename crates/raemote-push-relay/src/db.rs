@@ -6,10 +6,11 @@
 //! the separate private entitlement service.
 
 use std::path::Path;
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 
@@ -19,7 +20,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions};
 pub struct Account {
     /// Opaque account id.
     pub id: String,
-    /// `free` or `premium`.
+    /// `free` or `pro`.
     pub plan: String,
     /// `active`, `grace`, `expired`, `refunded`, or `suspended`.
     pub status: String,
@@ -66,7 +67,7 @@ pub struct Device {
 }
 
 /// Plan limits, serialized verbatim to clients.
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct PlanLimits {
     /// Notifications per UTC day.
     pub push_per_day: u64,
@@ -76,10 +77,25 @@ pub struct PlanLimits {
     pub servers: u64,
 }
 
+#[derive(Debug, Deserialize)]
+struct PlanPolicy {
+    #[allow(dead_code)]
+    version: u32,
+    plans: std::collections::BTreeMap<String, PlanLimits>,
+}
+
+fn plan_policy() -> &'static PlanPolicy {
+    static POLICY: OnceLock<PlanPolicy> = OnceLock::new();
+    POLICY.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../worker/src/plan-policy.json"))
+            .expect("worker plan policy must be valid JSON")
+    })
+}
+
 /// Effective plan after applying expiry and suspension rules.
 #[derive(Debug, Clone)]
 pub struct EffectivePlan {
-    /// Effective plan (`free` or `premium`).
+    /// Effective plan (`free` or `pro`).
     pub plan: String,
     /// Effective status.
     pub status: String,
@@ -102,18 +118,18 @@ impl Account {
             };
         }
         let valid_until = self.valid_until.map(|value| value.max(0) as u64);
-        let premium_active = self.plan == "premium"
+        let pro_active = self.plan == "pro"
             && matches!(self.status.as_str(), "active" | "grace")
             && valid_until.is_some_and(|end| end > now);
-        if premium_active {
+        if pro_active {
             EffectivePlan {
-                plan: "premium".into(),
+                plan: "pro".into(),
                 status: self.status.clone(),
                 valid_until,
-                limits: plan_limits("premium"),
+                limits: plan_limits("pro"),
             }
         } else {
-            let status = if self.plan == "premium" && self.status == "active" {
+            let status = if self.plan == "pro" && self.status == "active" {
                 "expired".to_string()
             } else {
                 self.status.clone()
@@ -130,18 +146,13 @@ impl Account {
 
 /// Limits for a plan.
 pub fn plan_limits(plan: &str) -> PlanLimits {
-    match plan {
-        "premium" => PlanLimits {
-            push_per_day: 1000,
-            devices: 10,
-            servers: 10,
-        },
-        _ => PlanLimits {
-            push_per_day: 20,
-            devices: 2,
-            servers: 1,
-        },
-    }
+    let policy = plan_policy();
+    policy
+        .plans
+        .get(plan)
+        .or_else(|| policy.plans.get("free"))
+        .expect("plan policy must define the free tier")
+        .clone()
 }
 
 /// SQLite handle.
@@ -175,66 +186,14 @@ impl Database {
     }
 
     async fn migrate(&self) -> Result<()> {
-        let statements = [
-            "CREATE TABLE IF NOT EXISTS accounts (
-                id TEXT PRIMARY KEY,
-                plan TEXT NOT NULL DEFAULT 'free',
-                status TEXT NOT NULL DEFAULT 'active',
-                valid_until INTEGER,
-                suspended INTEGER NOT NULL DEFAULT 0,
-                created_at INTEGER NOT NULL
-            )",
-            "CREATE TABLE IF NOT EXISTS servers (
-                server_id TEXT PRIMARY KEY,
-                account_id TEXT NOT NULL,
-                node TEXT NOT NULL,
-                token_hash TEXT NOT NULL UNIQUE,
-                created_at INTEGER NOT NULL,
-                revoked INTEGER NOT NULL DEFAULT 0,
-                UNIQUE(account_id, node)
-            )",
-            "CREATE TABLE IF NOT EXISTS devices (
-                device_id TEXT PRIMARY KEY,
-                account_id TEXT NOT NULL,
-                token_ciphertext BLOB NOT NULL,
-                token_fingerprint TEXT NOT NULL,
-                environment TEXT NOT NULL,
-                topic TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                invalid INTEGER NOT NULL DEFAULT 0,
-                UNIQUE(account_id, token_fingerprint)
-            )",
-            "CREATE TABLE IF NOT EXISTS bindings (
-                server_id TEXT NOT NULL,
-                device_id TEXT NOT NULL,
-                account_id TEXT NOT NULL,
-                created_at INTEGER NOT NULL,
-                PRIMARY KEY(server_id, device_id)
-            )",
-            "CREATE TABLE IF NOT EXISTS usage (
-                account_id TEXT NOT NULL,
-                day TEXT NOT NULL,
-                count INTEGER NOT NULL,
-                PRIMARY KEY(account_id, day)
-            )",
-            "CREATE TABLE IF NOT EXISTS nonces (
-                server_id TEXT NOT NULL,
-                nonce TEXT NOT NULL,
-                expires_at INTEGER NOT NULL,
-                PRIMARY KEY(server_id, nonce)
-            )",
-            "CREATE TABLE IF NOT EXISTS idempotency (
-                server_id TEXT NOT NULL,
-                id TEXT NOT NULL,
-                body_hash TEXT NOT NULL,
-                response TEXT,
-                created_at INTEGER NOT NULL,
-                PRIMARY KEY(server_id, id)
-            )",
-        ];
-        for statement in statements {
-            sqlx::query(statement).execute(&self.pool).await?;
-        }
+        // Keep the Worker migration as the one schema source. This file is
+        // shared by the Cloudflare Worker and the self-hosted Rust relay.
+        let schema = include_str!("../../../worker/migrations/0001_initial.sql");
+        sqlx::raw_sql(schema).execute(&self.pool).await?;
+        let maintenance = include_str!("../../../worker/migrations/0002_usage_retention_index.sql");
+        sqlx::raw_sql(maintenance).execute(&self.pool).await?;
+        let rename_plan = include_str!("../../../worker/migrations/0003_rename_plan_premium_to_pro.sql");
+        sqlx::raw_sql(rename_plan).execute(&self.pool).await?;
         Ok(())
     }
 }

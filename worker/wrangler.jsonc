@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "raemote-push-relay",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "raemote-push-relay",
+      "database_id": "38365016-8236-40c2-9792-7d5437c9f102",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "raemote-push.pulsealkaid.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "APNS_TOPIC": "top.raemote.connector",
+    "APNS_ENVIRONMENT": "development"
+  },
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  }
+}
