@@ -29,8 +29,7 @@ export const registerDevice: RouteHandler = async (request, env) => {
   requireJson(request);
   const body = await readBody(request, MAX_BODY_BYTES);
   const runtime = createRuntime(env);
-  const url = new URL(request.url);
-  const { server, account } = await authenticateSigned(runtime, request, "POST", url.pathname, body);
+  const { server, account } = await authenticateSigned(runtime, request, body);
   const parsed = parseJson<RegisterBody>(body);
   const apnsToken = normalizeApnsToken(parsed.apns_token);
   const targetEnvironment = environment(parsed.environment);
@@ -119,9 +118,8 @@ export const registerDevice: RouteHandler = async (request, env) => {
 export const deleteDevice: RouteHandler = async (request, env, _ctx, params) => {
   validateUuid(params.device_id);
   const runtime = createRuntime(env);
-  const url = new URL(request.url);
   const body = new Uint8Array();
-  const { server, account } = await authenticateSigned(runtime, request, "DELETE", url.pathname, body);
+  const { server, account } = await authenticateSigned(runtime, request, body);
   const binding = await runtime.db
     .prepare("SELECT 1 AS present FROM bindings WHERE server_id = ? AND device_id = ? AND account_id = ?")
     .bind(server.server_id, params.device_id, account.id)

@@ -113,15 +113,9 @@ export function validatePushBody(body: PushBody, now: number): void {
   }
 }
 
-export function namespacedCollapse(node: string, value: string): string {
-  const prefix = `${node.slice(0, 8)}-`;
-  const remaining = 64 - prefix.length;
-  if (value.length <= remaining) return `${prefix}${value}`;
-  // The hash is filled asynchronously by the caller for long inputs; this
-  // synchronous fallback is replaced in pushPayloadNamespace below.
-  return `${prefix}${value.slice(0, remaining)}`;
-}
-
+/// Namespace a collapse id under the server node so two servers cannot
+/// collapse each other's notifications. Short values stay readable; long
+/// values are hashed to fit APNs's 64-byte limit.
 export async function namespacedCollapseAsync(node: string, value: string): Promise<string> {
   const prefix = `${node.slice(0, 8)}-`;
   const remaining = 64 - prefix.length;

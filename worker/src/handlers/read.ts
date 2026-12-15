@@ -9,9 +9,8 @@ import { createRuntime } from "../runtime";
 
 export const usage: RouteHandler = async (request, env) => {
   const runtime = createRuntime(env);
-  const url = new URL(request.url);
   const body = new Uint8Array();
-  const { account } = await authenticateSigned(runtime, request, "GET", url.pathname, body);
+  const { account } = await authenticateSigned(runtime, request, body);
   const now = nowUnix();
   const effective = effectivePlan(account, now);
   const used = await usageToday(runtime.db, account.id, now);
@@ -21,9 +20,8 @@ export const usage: RouteHandler = async (request, env) => {
 export const serverEntitlement: RouteHandler = async (request, env, _ctx, params) => {
   validateUuid(params.server_id);
   const runtime = createRuntime(env);
-  const url = new URL(request.url);
   const body = new Uint8Array();
-  const { server, account } = await authenticateSigned(runtime, request, "POST", url.pathname, body);
+  const { server, account } = await authenticateSigned(runtime, request, body);
   if (server.server_id !== params.server_id) {
     throw ApiError.notFound("server_not_found", "this credential is not scoped to that server");
   }

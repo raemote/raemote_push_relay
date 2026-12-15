@@ -23,8 +23,7 @@ export const push: RouteHandler = async (request, env) => {
   requireJson(request);
   const raw = await readBody(request, MAX_BODY_BYTES);
   const runtime = createRuntime(env);
-  const url = new URL(request.url);
-  const { server, account } = await authenticateSigned(runtime, request, "POST", url.pathname, raw);
+  const { server, account } = await authenticateSigned(runtime, request, raw);
   const body = parseJson<PushBody>(raw);
   const now = nowUnix();
   validatePushBody(body, now);
@@ -110,20 +109,20 @@ export const push: RouteHandler = async (request, env) => {
   const used = await usageToday(runtime.db, account.id, now);
   const remaining = Math.max(0, limit - used);
 
+  const rollback = () => rollbackPushAttempt(runtime.db, server.server_id, account.id, day, body.id);
+
   let token: string;
   try {
     token = await runtime.master.decryptToken(device.token_ciphertext);
   } catch (error) {
     console.error("stored APNs token is unreadable", error);
-    await releaseQuota(runtime.db, account.id, day);
-    await deleteIdempotency(runtime.db, server.server_id, body.id);
+    await rollback();
     throw new ApiError(500, "internal", "stored device token is unreadable; the device must re-register");
   }
 
   const payload = apnsPayload(server.node, body);
   if (payload.length > MAX_APNS_PAYLOAD_BYTES) {
-    await releaseQuota(runtime.db, account.id, day);
-    await deleteIdempotency(runtime.db, server.server_id, body.id);
+    await rollback();
     throw new ApiError(413, "payload_too_large", "final APNs payload exceeds 4096 bytes");
   }
   const collapse = body.collapse === null ? null : await namespacedCollapseAsync(server.node, body.collapse);
@@ -137,8 +136,7 @@ export const push: RouteHandler = async (request, env) => {
   );
 
   if (!result.ok) {
-    await releaseQuota(runtime.db, account.id, day);
-    await deleteIdempotency(runtime.db, server.server_id, body.id);
+    await rollback();
     throw await apnsFailure(runtime.db, device, account.id, result.failure);
   }
 
@@ -153,6 +151,19 @@ export const push: RouteHandler = async (request, env) => {
   }
   return json(response);
 };
+
+/// Undo the quota and idempotency reservation for a push that never reached
+/// APNs, so the caller may safely retry the same message id.
+async function rollbackPushAttempt(
+  db: D1Database,
+  serverId: string,
+  accountId: string,
+  day: string,
+  messageId: string,
+): Promise<void> {
+  await releaseQuota(db, accountId, day);
+  await deleteIdempotency(db, serverId, messageId);
+}
 
 async function apnsFailure(
   db: D1Database,

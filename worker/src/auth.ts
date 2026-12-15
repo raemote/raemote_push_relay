@@ -24,10 +24,12 @@ interface ServerAccountRow {
 export async function authenticateSigned(
   runtime: Runtime,
   request: Request,
-  method: string,
-  path: string,
   body: Uint8Array<ArrayBuffer>,
 ): Promise<{ server: ServerRow; account: AccountRow }> {
+  // Derive the signed method and path from the request itself, so callers
+  // cannot verify a signature against one route while handling another.
+  const method = request.method;
+  const path = new URL(request.url).pathname;
   const token = bearer(request);
   const node = header(request, "x-raemote-node");
   const timestampText = header(request, "x-raemote-timestamp");
