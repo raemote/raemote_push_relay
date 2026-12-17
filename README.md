@@ -18,6 +18,11 @@ username.
 - token-authenticated admin HTTP API
 - local mock-APNs mode for development without an Apple account
 
+Plan limits are data, not code: `worker/src/plan-policy.json` defines the
+canonical policy (`free`: 50 pushes/day, 2 devices, 1 server; `pro`: 5000
+pushes/day, 10 devices, 10 servers) and serves it through
+`GET /v1/admin/plans`.
+
 ## Build and test
 
 Everything lives in `worker/`:
@@ -88,9 +93,6 @@ Admin API details are in [`docs/architecture.md`](docs/architecture.md).
 
 ## Cloudflare Workers deployment
 
-Plan limits live in `worker/src/plan-policy.json` and are served at
-`GET /v1/admin/plans`.
-
 ```sh
 cd worker
 pnpm install
@@ -114,8 +116,8 @@ pnpm exec wrangler deploy
 Set `APNS_ENVIRONMENT` in `worker/wrangler.jsonc` to `development` for a
 sandbox APNs key or `production` for a Release build. Self-hosting means
 deploying this Worker to your own Cloudflare account with your own D1 database
-and APNs key. The Worker needs no `workers.dev` or preview hostname;
-`/v1/admin/*` is protected by `RELAY_ADMIN_TOKEN`.
+and APNs key. The Worker needs no `workers.dev` or preview hostname; `/v1/admin/*`
+is protected by `RELAY_ADMIN_TOKEN` (disabled when unset).
 
 A daily cron removes expired nonces, stale idempotency records, expired
 rate-limit buckets, and quota history older than 35 days.
@@ -126,7 +128,6 @@ rate-limit buckets, and quota history older than 35 days.
   HTTP only for exact loopback hosts.
 - Keep the D1 database, relay master key, APNs `.p8`, and admin token out of
   git.
-- `/v1/admin/*` is disabled unless an admin token is configured.
 - Rate limits and quotas are stored in D1, so multiple Worker isolates share the
   same state.
 

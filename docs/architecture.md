@@ -47,8 +47,10 @@ relay stores plan snapshots and routing state:
 - `devices(device_id, account_id, encrypted APNs token, topic, environment)`
 - bindings, usage, nonces, idempotency, and rate-limit state
 
-Plan limits live in `worker/src/plan-policy.json` and are exposed through
-`GET /v1/admin/plans`.
+Plan limits live in `worker/src/plan-policy.json` (`free`: 50 pushes/day, 2
+devices, 1 server; `pro`: 5000 pushes/day, 10 devices, 10 servers) and are
+exposed through `GET /v1/admin/plans`. The entitlement service reads that route
+as its canonical policy source.
 
 ## Admin API
 
@@ -61,7 +63,8 @@ Disabled unless an admin token is configured. Operators use it to:
 - `DELETE /v1/admin/accounts/{id}/servers/{node}` — revoke one credential;
 - `DELETE /v1/admin/accounts/{id}` — delete relay state.
 
-All admin routes require `Authorization: Bearer $RELAY_ADMIN_TOKEN`.
+All admin routes require `Authorization: Bearer $RELAY_ADMIN_TOKEN` (disabled
+when the token is unset or shorter than 16 non-whitespace characters).
 
 ## Deployment
 
