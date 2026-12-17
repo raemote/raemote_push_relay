@@ -13,9 +13,7 @@
     {
       "binding": "DB",
       "database_name": "raemote-push-relay-sandbox",
-      // Create once with: pnpm exec wrangler d1 create raemote-push-relay-sandbox
-      // then replace this placeholder with the returned database_id.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "540b07ea-2f87-4da2-a918-9eaaf4e545cc",
       "migrations_dir": "migrations"
     }
   ],
