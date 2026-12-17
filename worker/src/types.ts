@@ -1,7 +1,7 @@
 export interface Env {
   DB: D1Database;
   APNS_TOPIC: string;
-  APNS_ENVIRONMENT: "development" | "production";
+  APNS_ENVIRONMENT: "development" | "production" | "both";
   APNS_KEY_P8?: string;
   APNS_KEY_ID?: string;
   APNS_TEAM_ID?: string;
@@ -63,6 +63,6 @@ export interface Runtime {
   master: import("./crypto").MasterKey;
   apns: import("./apns").ApnsSender;
   topics: string[];
-  apnsEnvironment: import("./apns").ApnsEnvironment;
+  apnsEnvironment: import("./apns").RelayApnsEnvironment;
   adminToken?: string;
 }

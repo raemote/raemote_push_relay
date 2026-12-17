@@ -23,7 +23,7 @@ export function createRuntime(env: Env): Runtime {
     }
     apns = new MockApnsSender(status, env.APNS_MOCK_REASON ?? "");
   } else if (env.APNS_MODE === undefined || env.APNS_MODE === "live") {
-    apns = createApnsSender(env.APNS_KEY_P8, env.APNS_KEY_ID, env.APNS_TEAM_ID, apnsEnvironment);
+    apns = createApnsSender(env.APNS_KEY_P8, env.APNS_KEY_ID, env.APNS_TEAM_ID);
   } else {
     throw new Error("APNS_MODE must be live or mock");
   }

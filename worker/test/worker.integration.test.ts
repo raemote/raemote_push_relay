@@ -20,7 +20,7 @@ interface Harness {
   privateKey: CryptoKey;
 }
 
-async function setup(options: { apnsStatus?: number } = {}): Promise<Harness> {
+async function setup(options: { apnsStatus?: number; apnsEnvironment?: Env["APNS_ENVIRONMENT"] } = {}): Promise<Harness> {
   const keyPair = (await crypto.subtle.generateKey({ name: "Ed25519" }, true, [
     "sign",
     "verify",
@@ -44,7 +44,7 @@ async function setup(options: { apnsStatus?: number } = {}): Promise<Harness> {
   const env = {
     DB: db as unknown as D1Database,
     APNS_TOPIC: TOPIC,
-    APNS_ENVIRONMENT: "development",
+    APNS_ENVIRONMENT: options.apnsEnvironment ?? "development",
     APNS_MODE: "mock",
     APNS_MOCK_STATUS: String(options.apnsStatus ?? 200),
     RELAY_MASTER_KEY: MASTER_KEY,
@@ -99,14 +99,19 @@ async function json(response: Response): Promise<Record<string, any>> {
   return (await response.json()) as Record<string, any>;
 }
 
-async function registerDevice(harness: Harness, nonceByte: number): Promise<string> {
+async function registerDevice(
+  harness: Harness,
+  nonceByte: number,
+  environment: "development" | "production" = "development",
+  apnsToken = "aabbcc",
+): Promise<string> {
   const response = await call(
     harness.env,
     await signedRequest(
       harness,
       "POST",
       "/v1/devices",
-      { apns_token: "aabbcc", environment: "development", topic: TOPIC },
+      { apns_token: apnsToken, environment, topic: TOPIC },
       nonceByte,
     ),
   );
@@ -303,6 +308,37 @@ describe("push relay worker", () => {
     expect((await json(response)).error).toBe("device_gone");
     const row = await harness.db.prepare("SELECT COUNT(*) AS count FROM bindings").first<{ count: number }>();
     expect(row?.count).toBe(0);
+  });
+
+  it("rejects device tokens for the other APNs environment", async () => {
+    const harness = await setup({ apnsEnvironment: "development" });
+    const response = await call(
+      harness.env,
+      await signedRequest(
+        harness,
+        "POST",
+        "/v1/devices",
+        { apns_token: "ddeeff", environment: "production", topic: TOPIC },
+        80,
+      ),
+    );
+    expect(response.status).toBe(400);
+    expect((await json(response)).message).toContain("development");
+  });
+
+  it("accepts both APNs environments when configured for both", async () => {
+    const harness = await setup({ apnsEnvironment: "both" });
+    const devDevice = await registerDevice(harness, 81, "development", "aabbcc");
+    const prodDevice = await registerDevice(harness, 82, "production", "ddeeff");
+    expect(devDevice).not.toBe(prodDevice);
+    for (const [index, [deviceId, nonce]] of ([[devDevice, 83], [prodDevice, 84]] as const).entries()) {
+      const id = `7c0b83b2-9a1d-4b2e-8f3a-2f6d1f4b5c9${index}`;
+      const response = await call(
+        harness.env,
+        await signedRequest(harness, "POST", "/v1/push", pushBody(deviceId, id), nonce),
+      );
+      expect(response.status).toBe(200);
+    }
   });
 
   it("rate-limits bursts per device", async () => {

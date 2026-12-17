@@ -76,9 +76,10 @@ Deploy the Worker with D1:
 3. Deploy with `wrangler deploy`. `wrangler.jsonc` is production
    (`APNS_ENVIRONMENT=production`, `raemote-push.pulsealkaid.com`);
    `wrangler.sandbox.jsonc` is the sandbox Worker
-   (`APNS_ENVIRONMENT=development`, `raemote-push-sandbox.pulsealkaid.com`,
-   separate D1). The relay rejects device tokens registered for the other APNs
-   environment.
+   (`APNS_ENVIRONMENT=both`, `raemote-push-sandbox.pulsealkaid.com`, separate
+   D1) so it can serve both Debug development tokens and TestFlight production
+   tokens. A relay configured for a single environment rejects tokens for the
+   other one; delivery always uses the device's registered environment.
 4. Create an account with `PUT /v1/admin/accounts/{id}`.
 5. Enroll each server node with the credential endpoint.
 6. Put the one-time server token into `raemoted` (the official iOS app does

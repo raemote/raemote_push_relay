@@ -33,7 +33,7 @@ export const registerDevice: RouteHandler = async (request, env) => {
   const parsed = parseJson<RegisterBody>(body);
   const apnsToken = normalizeApnsToken(parsed.apns_token);
   const targetEnvironment = environment(parsed.environment);
-  if (targetEnvironment !== runtime.apnsEnvironment) {
+  if (runtime.apnsEnvironment !== "both" && targetEnvironment !== runtime.apnsEnvironment) {
     throw ApiError.invalid(`this relay accepts ${runtime.apnsEnvironment} APNs tokens only`);
   }
   validateTopic(parsed.topic);

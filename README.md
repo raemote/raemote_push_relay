@@ -99,13 +99,14 @@ sandbox devices never touch production APNs or quota state:
 | Worker | Config | Domain | `APNS_ENVIRONMENT` |
 | --- | --- | --- | --- |
 | `raemote-push-relay` | `worker/wrangler.jsonc` | `raemote-push.pulsealkaid.com` | `production` |
-| `raemote-push-relay-sandbox` | `worker/wrangler.sandbox.jsonc` | `raemote-push-sandbox.pulsealkaid.com` | `development` |
+| `raemote-push-relay-sandbox` | `worker/wrangler.sandbox.jsonc` | `raemote-push-sandbox.pulsealkaid.com` | `both` |
 
-The relay only accepts device registrations whose APNs environment matches its
-`APNS_ENVIRONMENT`, and sends to the matching Apple endpoint
-(`api.push.apple.com` or `api.sandbox.push.apple.com`). One Apple APNs auth key
-(`.p8`) works for both endpoints; the worker configuration selects the
-environment.
+Production accepts only production APNs tokens. The sandbox worker accepts both
+development tokens (Debug builds) and production tokens (TestFlight builds, whose
+distribution entitlement is `aps-environment=production`), routing each device
+to the matching Apple endpoint (`api.push.apple.com` or
+`api.sandbox.push.apple.com`). One Apple APNs auth key (`.p8`) works for both
+endpoints.
 
 ### Production Worker
 
@@ -150,8 +151,9 @@ pnpm exec wrangler deploy -c wrangler.sandbox.jsonc
 ```
 
 Its `RELAY_ADMIN_TOKEN` must match the sandbox `raemote_entitlement` Worker.
-Debug iOS builds and `raemote_entitlement-sandbox` use this Worker; the
-production iOS build and `raemote_entitlement` use the production Worker.
+Debug builds, TestFlight builds (pointed at the sandbox pair), and
+`raemote_entitlement-sandbox` use this Worker; the App Store Release build and
+`raemote_entitlement` use the production Worker.
 
 ### Deploy order for the environment switch
 

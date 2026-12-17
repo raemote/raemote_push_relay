@@ -27,7 +27,7 @@
   ],
   "vars": {
     "APNS_TOPIC": "top.raemote.connector",
-    "APNS_ENVIRONMENT": "development"
+    "APNS_ENVIRONMENT": "both"
   },
   "triggers": {
     "crons": ["17 3 * * *"]

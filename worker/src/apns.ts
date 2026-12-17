@@ -1,6 +1,7 @@
 import { b64urlEncode } from "./protocol";
 
 export type ApnsEnvironment = "development" | "production";
+export type RelayApnsEnvironment = ApnsEnvironment | "both";
 
 export interface ApnsTarget {
   token: string;
@@ -35,9 +36,9 @@ const keyCache = new Map<string, CryptoKey>();
 const PROVIDER_TOKEN_TTL_MS = 40 * 60 * 1000;
 const APNS_TIMEOUT_MS = 10_000;
 
-export function parseEnvironment(value: string): ApnsEnvironment {
-  if (value === "development" || value === "production") return value;
-  throw new Error("environment must be development or production");
+export function parseEnvironment(value: string): RelayApnsEnvironment {
+  if (value === "development" || value === "production" || value === "both") return value;
+  throw new Error("APNS_ENVIRONMENT must be development, production, or both");
 }
 
 function host(environment: ApnsEnvironment): string {
@@ -63,13 +64,11 @@ export class RealApnsSender implements ApnsSender {
   private readonly p8: string;
   private readonly keyId: string;
   private readonly teamId: string;
-  private readonly environment: ApnsEnvironment;
 
-  constructor(p8: string, keyId: string, teamId: string, environment: ApnsEnvironment) {
+  constructor(p8: string, keyId: string, teamId: string) {
     this.p8 = p8;
     this.keyId = keyId;
     this.teamId = teamId;
-    this.environment = environment;
   }
 
   private async providerToken(forceRefresh: boolean): Promise<string> {
@@ -99,17 +98,6 @@ export class RealApnsSender implements ApnsSender {
     collapse: string | null,
     apnsId: string,
   ): Promise<ApnsResult> {
-    if (target.environment !== this.environment) {
-      return {
-        ok: false,
-        failure: {
-          kind: "unavailable",
-          status: 0,
-          reason: "device environment does not match this relay",
-        },
-      };
-    }
-
     for (let attempt = 0; attempt < 2; attempt++) {
       let providerToken: string;
       try {
@@ -132,7 +120,7 @@ export class RealApnsSender implements ApnsSender {
 
       let response: Response;
       try {
-        response = await fetch(`${host(this.environment)}/3/device/${encodeURIComponent(target.token)}`, {
+        response = await fetch(`${host(target.environment)}/3/device/${encodeURIComponent(target.token)}`, {
           method: "POST",
           headers,
           body: payload,
@@ -207,8 +195,7 @@ export function createApnsSender(
   p8: string | undefined,
   keyId: string | undefined,
   teamId: string | undefined,
-  environment: ApnsEnvironment,
 ): ApnsSender {
-  if (p8 && keyId && teamId) return new RealApnsSender(p8, keyId, teamId, environment);
+  if (p8 && keyId && teamId) return new RealApnsSender(p8, keyId, teamId);
   return new MissingApnsSender();
 }
