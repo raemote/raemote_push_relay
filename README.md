@@ -91,7 +91,23 @@ raemote reload
 
 Admin API details are in [`docs/architecture.md`](docs/architecture.md).
 
-## Cloudflare Workers deployment
+## Production and sandbox deployments
+
+Two Workers share this source, with separate D1 databases and domains so
+sandbox devices never touch production APNs or quota state:
+
+| Worker | Config | Domain | `APNS_ENVIRONMENT` |
+| --- | --- | --- | --- |
+| `raemote-push-relay` | `worker/wrangler.jsonc` | `raemote-push.pulsealkaid.com` | `production` |
+| `raemote-push-relay-sandbox` | `worker/wrangler.sandbox.jsonc` | `raemote-push-sandbox.pulsealkaid.com` | `development` |
+
+The relay only accepts device registrations whose APNs environment matches its
+`APNS_ENVIRONMENT`, and sends to the matching Apple endpoint
+(`api.push.apple.com` or `api.sandbox.push.apple.com`). One Apple APNs auth key
+(`.p8`) works for both endpoints; the worker configuration selects the
+environment.
+
+### Production Worker
 
 ```sh
 cd worker
@@ -104,7 +120,7 @@ pnpm exec wrangler d1 migrations apply raemote-push-relay --remote
 openssl rand -hex 32   # RELAY_MASTER_KEY
 openssl rand -hex 32   # RELAY_ADMIN_TOKEN
 
-cat ../secrets/AuthKey_<KEY_ID>.p8 | pnpm exec wrangler secret put APNS_KEY_P8
+cat <path-to-AuthKey_<KEY_ID>.p8> | pnpm exec wrangler secret put APNS_KEY_P8
 pnpm exec wrangler secret put APNS_KEY_ID
 pnpm exec wrangler secret put APNS_TEAM_ID
 pnpm exec wrangler secret put RELAY_MASTER_KEY
@@ -113,11 +129,46 @@ pnpm exec wrangler secret put RELAY_ADMIN_TOKEN
 pnpm exec wrangler deploy
 ```
 
-Set `APNS_ENVIRONMENT` in `worker/wrangler.jsonc` to `development` for a
-sandbox APNs key or `production` for a Release build. Self-hosting means
-deploying this Worker to your own Cloudflare account with your own D1 database
-and APNs key. The Worker needs no `workers.dev` or preview hostname; `/v1/admin/*`
-is protected by `RELAY_ADMIN_TOKEN` (disabled when unset).
+`RELAY_ADMIN_TOKEN` must match `RELAY_ADMIN_TOKEN` on the production
+`raemote_entitlement` Worker. `APNS_MODE` stays unset (live).
+
+### Sandbox Worker
+
+```sh
+cd worker
+# Once: create the D1 database and put its id into wrangler.sandbox.jsonc.
+pnpm exec wrangler d1 create raemote-push-relay-sandbox
+pnpm exec wrangler d1 migrations apply raemote-push-relay-sandbox --remote -c wrangler.sandbox.jsonc
+
+cat <path-to-AuthKey_<KEY_ID>.p8> | pnpm exec wrangler secret put APNS_KEY_P8 -c wrangler.sandbox.jsonc
+pnpm exec wrangler secret put APNS_KEY_ID -c wrangler.sandbox.jsonc
+pnpm exec wrangler secret put APNS_TEAM_ID -c wrangler.sandbox.jsonc
+openssl rand -hex 32 | pnpm exec wrangler secret put RELAY_MASTER_KEY -c wrangler.sandbox.jsonc
+openssl rand -hex 32 | pnpm exec wrangler secret put RELAY_ADMIN_TOKEN -c wrangler.sandbox.jsonc
+
+pnpm exec wrangler deploy -c wrangler.sandbox.jsonc
+```
+
+Its `RELAY_ADMIN_TOKEN` must match the sandbox `raemote_entitlement` Worker.
+Debug iOS builds and `raemote_entitlement-sandbox` use this Worker; the
+production iOS build and `raemote_entitlement` use the production Worker.
+
+### Deploy order for the environment switch
+
+1. Create, seed secrets, and deploy `raemote-push-relay-sandbox`.
+2. Deploy `raemote_entitlement` with `wrangler.sandbox.jsonc` (now bound to the
+   sandbox relay).
+3. Deploy `raemote-push-relay` with production `APNS_ENVIRONMENT=production`.
+4. Deploy `raemote_entitlement` with `wrangler.jsonc` (`APPLE_ENVIRONMENT=production`).
+5. Point App Store Connect's Production Server Notifications URL at
+   `https://raemote-entitlement.pulsealkaid.com/v1/apple/notifications` and the
+   Sandbox URL at the sandbox Worker.
+
+Self-hosting means deploying a single Worker to your own Cloudflare account with
+your own D1 database and APNs key, setting `APNS_ENVIRONMENT` to match the app
+build; it uses `APNS_MODE=mock` only for local development. The Worker needs no
+`workers.dev` or preview hostname; `/v1/admin/*` is protected by
+`RELAY_ADMIN_TOKEN` (disabled when unset).
 
 A daily cron removes expired nonces, stale idempotency records, expired
 rate-limit buckets, and quota history older than 35 days.
@@ -126,7 +177,7 @@ rate-limit buckets, and quota history older than 35 days.
 
 - Cloudflare terminates TLS on the custom domain. `raemoted` accepts plain
   HTTP only for exact loopback hosts.
-- Keep the D1 database, relay master key, APNs `.p8`, and admin token out of
+- Keep the D1 databases, relay master keys, APNs `.p8`, and admin tokens out of
   git.
 - Rate limits and quotas are stored in D1, so multiple Worker isolates share the
   same state.

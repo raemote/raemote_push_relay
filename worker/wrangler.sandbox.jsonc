@@ -1,0 +1,35 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "raemote-push-relay-sandbox",
+  "account_id": "c483b35a713db41341c4e28bf5e49f3a",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "raemote-push-relay-sandbox",
+      // Create once with: pnpm exec wrangler d1 create raemote-push-relay-sandbox
+      // then replace this placeholder with the returned database_id.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "routes": [
+    {
+      "pattern": "raemote-push-sandbox.pulsealkaid.com",
+      "custom_domain": true
+    }
+  ],
+  "vars": {
+    "APNS_TOPIC": "top.raemote.connector",
+    "APNS_ENVIRONMENT": "development"
+  },
+  "triggers": {
+    "crons": ["17 3 * * *"]
+  }
+}

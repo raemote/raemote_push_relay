@@ -73,10 +73,16 @@ Deploy the Worker with D1:
 1. Create the D1 database and apply `worker/migrations/`.
 2. Configure `APNS_TOPIC` and `APNS_ENVIRONMENT`, then set the APNs key,
    relay master key, and admin token as Worker secrets.
-3. Deploy with `wrangler deploy`.
+3. Deploy with `wrangler deploy`. `wrangler.jsonc` is production
+   (`APNS_ENVIRONMENT=production`, `raemote-push.pulsealkaid.com`);
+   `wrangler.sandbox.jsonc` is the sandbox Worker
+   (`APNS_ENVIRONMENT=development`, `raemote-push-sandbox.pulsealkaid.com`,
+   separate D1). The relay rejects device tokens registered for the other APNs
+   environment.
 4. Create an account with `PUT /v1/admin/accounts/{id}`.
 5. Enroll each server node with the credential endpoint.
-6. Put the one-time server token into `raemoted`.
+6. Put the one-time server token into `raemoted` (the official iOS app does
+   this over iroh when notifications are toggled on).
 
 Quotas and per-device rate limits are stored in D1, so multiple Worker
 isolates share the same state.

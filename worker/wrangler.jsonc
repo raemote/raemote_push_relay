@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "raemote-push-relay",
+  "account_id": "c483b35a713db41341c4e28bf5e49f3a",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
@@ -24,7 +25,7 @@
   ],
   "vars": {
     "APNS_TOPIC": "top.raemote.connector",
-    "APNS_ENVIRONMENT": "development"
+    "APNS_ENVIRONMENT": "production"
   },
   "triggers": {
     "crons": ["17 3 * * *"]
