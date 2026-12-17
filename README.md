@@ -101,12 +101,12 @@ sandbox devices never touch production APNs or quota state:
 | `raemote-push-relay` | `worker/wrangler.jsonc` | `raemote-push.pulsealkaid.com` | `production` |
 | `raemote-push-relay-sandbox` | `worker/wrangler.sandbox.jsonc` | `raemote-push-sandbox.pulsealkaid.com` | `both` |
 
-Production accepts only production APNs tokens. The sandbox worker accepts both
-development tokens (Debug builds) and production tokens (TestFlight builds, whose
-distribution entitlement is `aps-environment=production`), routing each device
-to the matching Apple endpoint (`api.push.apple.com` or
-`api.sandbox.push.apple.com`). One Apple APNs auth key (`.p8`) works for both
-endpoints.
+Production accepts only production APNs tokens (Release builds: TestFlight,
+App Review, App Store). The sandbox worker accepts both development tokens
+(Debug builds) and production tokens (optional sandbox-pair Release validation
+builds), routing each device to the matching Apple endpoint
+(`api.push.apple.com` or `api.sandbox.push.apple.com`). One Apple APNs auth key
+(`.p8`) works for both endpoints.
 
 ### Production Worker
 
@@ -151,9 +151,9 @@ pnpm exec wrangler deploy -c wrangler.sandbox.jsonc
 ```
 
 Its `RELAY_ADMIN_TOKEN` must match the sandbox `raemote_entitlement` Worker.
-Debug builds, TestFlight builds (pointed at the sandbox pair), and
-`raemote_entitlement-sandbox` use this Worker; the App Store Release build and
-`raemote_entitlement` use the production Worker.
+Debug builds, optional sandbox-pair Release validation builds, and
+`raemote_entitlement-sandbox` use this Worker; the Release build (TestFlight,
+App Review, App Store) and `raemote_entitlement` use the production Worker.
 
 ### Deploy order for the environment switch
 
@@ -161,10 +161,13 @@ Debug builds, TestFlight builds (pointed at the sandbox pair), and
 2. Deploy `raemote_entitlement` with `wrangler.sandbox.jsonc` (now bound to the
    sandbox relay).
 3. Deploy `raemote-push-relay` with production `APNS_ENVIRONMENT=production`.
-4. Deploy `raemote_entitlement` with `wrangler.jsonc` (`APPLE_ENVIRONMENT=production`).
-5. Point App Store Connect's Production Server Notifications URL at
-   `https://raemote-entitlement.pulsealkaid.com/v1/apple/notifications` and the
-   Sandbox URL at the sandbox Worker.
+4. Deploy `raemote_entitlement` with `wrangler.jsonc`
+   (`APPLE_ENVIRONMENT=both`; accepts Production and Sandbox StoreKit).
+5. Point App Store Connect's **both** Production and Sandbox Server Notifications
+   URLs at
+   `https://raemote-entitlement.pulsealkaid.com/v1/apple/notifications`.
+   Production verifies both environments; the sandbox entitlement Worker is for
+   Debug builds and does not receive Apple notifications.
 
 Self-hosting means deploying a single Worker to your own Cloudflare account with
 your own D1 database and APNs key, setting `APNS_ENVIRONMENT` to match the app

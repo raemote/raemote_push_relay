@@ -77,8 +77,9 @@ Deploy the Worker with D1:
    (`APNS_ENVIRONMENT=production`, `raemote-push.pulsealkaid.com`);
    `wrangler.sandbox.jsonc` is the sandbox Worker
    (`APNS_ENVIRONMENT=both`, `raemote-push-sandbox.pulsealkaid.com`, separate
-   D1) so it can serve both Debug development tokens and TestFlight production
-   tokens. A relay configured for a single environment rejects tokens for the
+   D1) so it can serve Debug development tokens and optional sandbox-pair
+   Release validation tokens; Release/TestFlight builds use the production
+   Worker. A relay configured for a single environment rejects tokens for the
    other one; delivery always uses the device's registered environment.
 4. Create an account with `PUT /v1/admin/accounts/{id}`.
 5. Enroll each server node with the credential endpoint.
