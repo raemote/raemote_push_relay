@@ -12,8 +12,8 @@ const account = (overrides: Partial<AccountRow> = {}): AccountRow => ({
 });
 
 describe("relay plan policy", () => {
-  it("keeps the free tier small and the pro tier bounded", () => {
-    expect(PLAN_LIMITS.free).toEqual({ push_per_day: 50, devices: 2, servers: 1 });
+  it("keeps the free tier generous and the pro tier bounded", () => {
+    expect(PLAN_LIMITS.free).toEqual({ push_per_day: 500, devices: 5, servers: 3 });
     expect(PLAN_LIMITS.pro).toEqual({ push_per_day: 5000, devices: 10, servers: 10 });
     expect(planLimits("unknown")).toEqual(PLAN_LIMITS.free);
   });

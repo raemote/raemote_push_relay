@@ -2,9 +2,9 @@
   "version": 1,
   "plans": {
     "free": {
-      "push_per_day": 50,
-      "devices": 2,
-      "servers": 1
+      "push_per_day": 500,
+      "devices": 5,
+      "servers": 3
     },
     "pro": {
       "push_per_day": 5000,

@@ -19,7 +19,7 @@ username.
 - local mock-APNs mode for development without an Apple account
 
 Plan limits are data, not code: `worker/src/plan-policy.json` defines the
-canonical policy (`free`: 50 pushes/day, 2 devices, 1 server; `pro`: 5000
+canonical policy (`free`: 500 pushes/day, 5 devices, 3 servers; `pro`: 5000
 pushes/day, 10 devices, 10 servers) and serves it through
 `GET /v1/admin/plans`.
 

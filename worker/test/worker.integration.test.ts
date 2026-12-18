@@ -117,7 +117,7 @@ async function registerDevice(
   );
   expect(response.status).toBe(200);
   const body = await json(response);
-  expect(body.remaining).toBe(50);
+  expect(body.remaining).toBe(500);
   return body.device_id as string;
 }
 
@@ -150,7 +150,7 @@ describe("push relay worker", () => {
     expect(response.status).toBe(200);
     const pushed = await json(response);
     expect(pushed.ok).toBe(true);
-    expect(pushed.remaining).toBe(49);
+    expect(pushed.remaining).toBe(499);
 
     const usageResponse = await call(
       harness.env,
@@ -159,7 +159,7 @@ describe("push relay worker", () => {
     expect(usageResponse.status).toBe(200);
     const usage = await json(usageResponse);
     expect(usage.used).toBe(1);
-    expect(usage.remaining).toBe(49);
+    expect(usage.remaining).toBe(499);
 
     const deleteResponse = await call(
       harness.env,
@@ -259,7 +259,7 @@ describe("push relay worker", () => {
     const path = `/v1/servers/${SERVER_ID}/entitlement`;
     const free = await call(harness.env, await signedRequest(harness, "POST", path, undefined, 40));
     expect(free.status).toBe(200);
-    expect((await json(free)).limits.push_per_day).toBe(50);
+    expect((await json(free)).limits.push_per_day).toBe(500);
 
     const validUntil = Math.floor(Date.now() / 1000) + 3600;
     await harness.db
@@ -286,7 +286,7 @@ describe("push relay worker", () => {
     const deviceId = await registerDevice(harness, 50);
     const day = new Date().toISOString().slice(0, 10);
     await harness.db
-      .prepare("INSERT INTO usage (account_id, day, count) VALUES (?, ?, 50)")
+      .prepare("INSERT INTO usage (account_id, day, count) VALUES (?, ?, 500)")
       .bind(ACCOUNT_ID, day)
       .run();
     const response = await call(

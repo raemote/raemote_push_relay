@@ -47,8 +47,8 @@ relay stores plan snapshots and routing state:
 - `devices(device_id, account_id, encrypted APNs token, topic, environment)`
 - bindings, usage, nonces, idempotency, and rate-limit state
 
-Plan limits live in `worker/src/plan-policy.json` (`free`: 50 pushes/day, 2
-devices, 1 server; `pro`: 5000 pushes/day, 10 devices, 10 servers) and are
+Plan limits live in `worker/src/plan-policy.json` (`free`: 500 pushes/day, 5
+devices, 3 servers; `pro`: 5000 pushes/day, 10 devices, 10 servers) and are
 exposed through `GET /v1/admin/plans`. The entitlement service reads that route
 as its canonical policy source.
 
